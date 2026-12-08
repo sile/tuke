@@ -53,12 +53,23 @@
 # thumb reaches them without leaving the left half of the board. They keep
 # their top-to-bottom order in the row's left-to-right one, so the hand that
 # knows where `i` sits finds it at the row's left edge.
+#
+# `m` leaves four columns after itself where the row would otherwise put
+# one, so `S-` stands clear of the letter beside it: a thumb reaching for the
+# shift key crosses blank it cannot roll across, and `m` stays where the row
+# puts it rather than moving to make room.
 {"key": "i"}
 {"key": "o"}
 {"key": "p"}
 {"key": "k"}
 {"key": "l"}
-{"key": "m"}
+{"key": "m", "padding": 4}
+# Shift closes the row, in the column right of `m`. It is the size every key
+# on this board gets by default -- `n` wide, `m` tall -- so it is the size of
+# the letters beside it. A tap arms it for the next key and a second tap holds
+# it for every key, and while it is armed the board draws the shifted forms,
+# so the keyboard says what the next key types.
+{"key": "S-", "padding": 1}
 {"newline": 1}
 
 # Upper letter row: the letters start at the left edge.

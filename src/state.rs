@@ -342,6 +342,26 @@ impl State {
                 self.keys[index].press = KeyPressState::Activated;
             }
         }
+
+        // A latch is one modifier at a time: arming one lets go of the others.
+        // A soft keyboard has no way to hold two modifiers at once -- `S-C-a`
+        // is a combination the layout cannot express -- so the latch that was
+        // on is cleared rather than stacked on. Without this, a `C-` tapped
+        // once and then an `S-` would send both at the next key, which is not
+        // what tapping either one asked for.
+        if is_latched(self.keys[index].press) {
+            let armed = self.keys[index].key.action.code();
+            for key in &mut self.keys {
+                if key
+                    .key
+                    .action
+                    .code()
+                    .is_some_and(|code| Some(code) != armed && code.is_modifier())
+                {
+                    key.press = KeyPressState::Neutral;
+                }
+            }
+        }
     }
 
     /// Updates the modifier-held/one-shot state for a normal key press and
@@ -465,4 +485,17 @@ impl State {
             ) && matches!(k.press, KeyPressState::Pressed | KeyPressState::Activated)
         })
     }
+}
+
+/// Whether a modifier key is armed: tapped once for the next key only, or
+/// tapped twice to stay held for every key.
+///
+/// Both states are a latch the next key sends with, so a press on another
+/// modifier replaces them. [`KeyPressState::Pressed`] is not one: it is the
+/// transient highlight a key shows while it is the key being sent.
+fn is_latched(press: KeyPressState) -> bool {
+    matches!(
+        press,
+        KeyPressState::OneshotActivated | KeyPressState::Activated
+    )
 }

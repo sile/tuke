@@ -172,6 +172,41 @@ fn default_layout_loads_and_declares_its_keys() {
 }
 
 #[test]
+fn the_startup_board_carries_a_shift_key_right_of_m() {
+    let layout = tuke::Layout::default();
+
+    let region_of = |wanted: tuke::KeyCode| region_of(&layout, wanted);
+    let m = region_of(tuke::KeyCode::Char('m'));
+    let shift = region_of(tuke::KeyCode::Shift);
+
+    // Shift sits to the right of `m`, set back from it: `m` leaves four
+    // columns after itself, so the cursor that places `S-` is past `m`'s right
+    // edge by that much.
+    assert_eq!(shift.position.row, m.position.row, "Shift is on m's row");
+    assert_eq!(
+        shift.position.col,
+        m.position.col + m.size.cols + 4,
+        "Shift is four columns right of m's right edge"
+    );
+    // It is the size of the letters around it: `n` wide, `m` tall.
+    assert_eq!(shift.size, region_of(tuke::KeyCode::Char('n')).size);
+    assert_eq!(shift.size.rows, m.size.rows);
+}
+
+/// The region of the send key carrying `code`, in `layout`.
+///
+/// A switch or a shortcut key carries no code, so it is skipped; the callers
+/// look for letters, which only a send key has.
+fn region_of(layout: &tuke::Layout, code: tuke::KeyCode) -> tuinix::Region {
+    layout
+        .keys
+        .iter()
+        .find(|k| k.action.code() == Some(code))
+        .unwrap_or_else(|| panic!("the layout carries {code:?}"))
+        .region
+}
+
+#[test]
 fn layout_from_a_file_matches_the_text() {
     let path = write_temp(r#"{"key": "a", "size": {"width": 5, "height": 5}}"#);
 

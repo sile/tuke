@@ -531,6 +531,20 @@ pub enum KeyAction {
     },
 }
 
+impl KeyAction {
+    /// The code this key sends, or `None` when it sends no single code.
+    ///
+    /// A switch and a shortcut have no code of their own -- one shows a
+    /// layout, the other types a string -- so they answer `None`. It is what
+    /// tells a modifier key from the rest without matching on every arm.
+    pub fn code(&self) -> Option<KeyCode> {
+        match self {
+            Self::Send { code, .. } => Some(*code),
+            Self::Switch { .. } | Self::Shortcut { .. } => None,
+        }
+    }
+}
+
 impl Key {
     fn parse(
         value: nojson::RawJsonValue<'_, '_>,

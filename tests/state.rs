@@ -589,6 +589,44 @@ fn shift_selects_the_shift_label() {
     assert_eq!(key.code, termnix::KeyCode::Char('B'));
 }
 
+#[test]
+fn arming_shift_lets_go_of_ctrl() {
+    let mut layout = test_layout();
+    layout.keys.push(key(tuke::KeyCode::Shift, 9, 0));
+    let mut state = tuke::State::new(layout_set(layout), test_size());
+
+    // Tap Ctrl, then tap Shift: the second latch replaces the first, so the
+    // next key carries Shift alone. A soft keyboard cannot hold `C-S-b`.
+    press(&mut state, 0, 0);
+    press(&mut state, 9, 0);
+    let actions = press(&mut state, 3, 0);
+
+    let key = sent_key(&actions).expect("Shift + b sends one key event");
+    assert_eq!(key.code, termnix::KeyCode::Char('B'));
+    assert!(
+        !key.modifiers.ctrl,
+        "Ctrl should have been let go of: {key:?}"
+    );
+}
+
+#[test]
+fn arming_ctrl_lets_go_of_shift() {
+    let mut layout = test_layout();
+    layout.keys.push(key(tuke::KeyCode::Shift, 9, 0));
+    let mut state = tuke::State::new(layout_set(layout), test_size());
+
+    // The other way round: Shift armed, then Ctrl, leaves Ctrl alone, so the
+    // key is lowercase and carries Ctrl.
+    press(&mut state, 9, 0);
+    press(&mut state, 0, 0);
+    let actions = press(&mut state, 3, 0);
+
+    let key = sent_key(&actions).expect("Ctrl + b sends one key event");
+    assert_eq!(key.code, termnix::KeyCode::Char('b'));
+    assert!(key.modifiers.ctrl, "Ctrl should be held: {key:?}");
+    assert!(!state.is_shift_active(), "Shift should have been let go of");
+}
+
 /// The host mouse event a test sends, with no modifiers unless given.
 fn host_mouse(kind: tuinix::MouseInputKind, row: usize, col: usize) -> tuke::Event {
     tuke::Event::Mouse {

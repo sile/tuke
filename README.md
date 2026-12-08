@@ -82,7 +82,7 @@ same. One layout is shipped, and it is the one tuke loads:
 
 | File | Size | Notes |
 | --- | --- | --- |
-| [layouts/default.jsonl](layouts/default.jsonl) | 69 cols | One-handed board; fits in 80 columns, splits over `MAIN`, `SUB`, and `MIN` |
+| [layouts/default.jsonl](layouts/default.jsonl) | 48 cols | One-handed board; splits over `MAIN`, `SUB`, and `MIN` |
 
 The file to load is currently hard-coded, so a layout you write yourself is not
 reachable yet.
@@ -185,6 +185,13 @@ positionally (rows of key widths) and let tuke compute the coordinates.
 - The horizontal centring in [`src/geometry.rs`](src/geometry.rs) exists
   because layouts carry absolute columns; a positional format would make it
   unnecessary.
-- The default layout's keys are five columns wide (only 69 of the 80 columns
-  are used). `Esc`/`Tab` (9), `Ctrl` (9) and `BSpace`/`Enter` (9) are wider so
-  their labels fit and so the keys that are used most often are easier to hit.
+- The default layout's keys are six columns wide, and the board is 48 columns
+  across. `Esc`/`Tab` (9), `Ctrl` (9), `BSpace`/`Enter` (9) and the switches (7)
+  are wider so their labels fit and so the keys that are used most often are
+  easier to hit. `S-` is the size of the letters beside it, set back from `m`
+  so it stands clear of the letter beside it.
+- A tap on `S-` arms Shift for the next key, and a second tap holds it for
+  every key until tapped again. While it is armed the board draws the shifted
+  letters (`a` shows `A`), so the key says what the next press types. The two
+  latches replace each other: arming Shift lets go of `Ctrl`, since a soft
+  keyboard cannot hold both at once.
