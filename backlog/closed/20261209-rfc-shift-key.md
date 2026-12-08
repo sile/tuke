@@ -155,3 +155,46 @@ question.
 - Nothing today holds Ctrl, and this RFC does not add it. If a later design
   does, the set on `State` already has room; whether the two stack is that
   design's question.
+
+## Outcome
+
+Landed in `c426087` ("Put a Shift key right of m and let one modifier latch
+at a time").
+
+The key is where the design put it -- the column right of `m` on `MAIN`'s
+right-hand letter row, the default size, in `MAIN` only -- but the design's
+column budget was wrong about two things, and neither was followed.
+
+A key's default size is **6 columns by 3 rows**, not 3 by 3: the design
+measured in the units `n` occupies and then read them off as columns. So `S-`
+is 6 wide, the size of the letters beside it, which is what the design
+wanted, through a smaller number than it wrote. `padding: 4` on `m` puts
+`S-` four columns past `m`'s right edge -- further than the design's one, and
+far enough that a thumb reaching from `m` crosses blank it cannot roll across.
+
+**The widened `l`→`m` gap was dropped.** The design pushed `l` and `m` apart
+by putting `padding: 4` on `l`, which moves every key after it: `m` would have
+gone from column 30 to 34. Moving `m` was not asked for and cost more than
+the gap was worth -- `m` is a letter the hand finds by position, and the gap
+between two letters is not what the Shift key needed room from. Left alone,
+`m` stays at column 30 and the board at 46 columns, the same width it was.
+The space went between `m` and `S-` instead, where it keeps a thumb off the
+shift key.
+
+Of the open questions, the two that the implementation settles:
+
+- **`S-` then `SUB`.** A latch stays set across a switch, so `SUB` is drawn
+  shifted; a symbol with no shifted form keeps its label. No test was added
+  for the switched board specifically.
+- **A latch and a shortcut key.** The latch is dropped, not applied: a
+  shortcut hands its full text to the edge before the modifier state is
+  consulted, and clears the press states on the way. That is the design's
+  "simplest reading", so the text types what it always typed.
+
+One thing went further than the design. The design kept the latch to Shift
+alone and left room for Ctrl later. The implementation made the latches
+replace each other instead: arming one modifier clears any other that was
+armed, because a soft keyboard cannot hold `C-S-a` and a `C-` tapped and then
+an `S-` would otherwise send both. Ctrl still has no latch of its own, so
+the behaviour it had is unchanged; what is new is that a later design adding
+Ctrl's latch does not inherit a stacking bug.
