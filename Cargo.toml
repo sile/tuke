@@ -7,6 +7,15 @@ authors = ["Takeru Ohta <phjgt308@gmail.com>"]
 license = "MIT"
 repository = "https://github.com/sile/tuke"
 readme = "README.md"
+include = [
+  "/Cargo.toml",
+  "/LICENSE*",
+  "/README.md",
+  "/examples/**/*.rs",
+  "/layouts/**/*.jsonl",
+  "/src/**/*.rs",
+  "/tests/**/*.rs",
+]
 
 [dependencies]
 libc = "0.2"
