@@ -5,7 +5,6 @@ version = "0.0.1"
 edition = "2024"
 authors = ["Takeru Ohta <phjgt308@gmail.com>"]
 license = "MIT"
-homepage = "https://github.com/sile/tuke"
 repository = "https://github.com/sile/tuke"
 readme = "README.md"
 
