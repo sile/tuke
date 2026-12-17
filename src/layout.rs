@@ -1,10 +1,6 @@
-//! The software keyboard layout: JSON Lines parsing and the key model.
+//! The software keyboard layout: the built-in boards and the key model.
 
-use std::path::Path;
-
-use crate::error::Error;
-
-/// Where the layout file asked the floating keyboard to sit.
+/// Where the keyboard floats.
 ///
 /// The coordinates are the terminal's bottom-left corner as the origin: `col`
 /// counts columns from the left, and `rows` counts rows up from the bottom to
@@ -13,10 +9,8 @@ use crate::error::Error;
 /// resolves them again whenever the terminal size changes, so the keyboard
 /// keeps its offset from the corner it was pinned to.
 ///
-/// A layout that declares no `keyboard_pos` gets the default: the bottom-left
-/// corner, [`KeyboardPos::ORIGIN`]. A `keyboard_pos` belongs to the layout it
-/// is written in and does not carry over to the layouts after it, so each
-/// layout names its own position.
+/// A layout that declares no position gets the default: the bottom-left
+/// corner, [`KeyboardPos::ORIGIN`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct KeyboardPos {
     /// Columns from the terminal's left edge to the keyboard's left edge.
@@ -59,30 +53,17 @@ impl Default for KeyboardPos {
 pub struct Layout {
     /// The keys, in the order the layout declares them.
     pub keys: Vec<Key>,
-    /// Where the keyboard floats, from the layout's own `keyboard_pos` entry,
-    /// or [`KeyboardPos::ORIGIN`] when it declares none.
+    /// Where the keyboard floats, from the layout's own `keyboard_pos`, or
+    /// [`KeyboardPos::ORIGIN`] when it declares none.
     pub keyboard_pos: KeyboardPos,
 }
 
-/// The layouts a layout file defines, in the order they are declared.
-///
-/// A file is JSON Lines: one entry per line, where [`Layout`] entries lay out
-/// keys and a `{"layout": NAME}` entry starts a new named layout. Entries
-/// before the first `{"layout": …}` belong to a layout named `default`, so a
-/// file that never names one is a single layout.
-///
-/// A `{"layout": NAME}` entry starts a layout from scratch: a board setting
-/// such as `keyboard_pos`, `default_size`, `default_padding` or `base_position`
-/// applies to the layout it is written in and is not inherited by the next
-/// one. Reordering entries within a layout can still change what its keys
-/// mean, because a key is placed at the cursor the entries before it leave;
-/// but reordering whole layouts cannot, because no setting crosses a
-/// `{"layout": …}` boundary.
+/// The layouts tuke ships, in the order they are declared.
 ///
 /// A layout's keys carry a `switch_to` code that names another layout in the
-/// same set, which is how one soft key swaps the keyboard for another. A name
-/// no layout in the file declares is rejected when the file is read, at the
-/// name that spelled it, so a switch that could never fire cannot get in.
+/// same set, which is how one soft key swaps the keyboard for another. The
+/// shipped set is built in code ([`LayoutSet::default`]), so every switch
+/// target is a name the same code declares and cannot go missing.
 #[derive(Debug)]
 pub struct LayoutSet {
     layouts: Vec<NamedLayout>,
@@ -98,39 +79,6 @@ pub struct NamedLayout {
 }
 
 impl LayoutSet {
-    /// Loads a layout set from a JSON Lines file.
-    pub fn load_from_file<P: AsRef<Path>>(path: P) -> crate::Result<Self> {
-        let path = path.as_ref();
-        let text = std::fs::read_to_string(path).map_err(|error| {
-            Error::message(format!("failed to read file '{}': {error}", path.display()))
-        })?;
-        Self::from_jsonl(&path.display().to_string(), &text)
-    }
-
-    /// Builds a layout set from the text of a JSON Lines file.
-    ///
-    /// `name` is used in any error message, so calling this on an embedded
-    /// layout can name where the text came from. The entries are read in file
-    /// order and a failure is reported at the line it came from.
-    pub fn from_jsonl(name: &str, text: &str) -> crate::Result<Self> {
-        let entries = crate::jsonl::parse_entries(name, text)?;
-        let mut builder = LayoutSetBuilder::default();
-        for entry in &entries {
-            builder.accept(entry.json.value()).map_err(|error| {
-                Error::json(
-                    name,
-                    line_text(text, Some(entry.line)),
-                    Some(entry.line),
-                    error,
-                )
-            })?;
-        }
-        builder
-            .check_switches()
-            .map_err(|error| Error::json(name, text, None, error))?;
-        Ok(builder.finish())
-    }
-
     /// The layouts in declaration order.
     pub fn layouts(&self) -> &[NamedLayout] {
         &self.layouts
@@ -140,10 +88,8 @@ impl LayoutSet {
     /// `switch_to` targets.
     ///
     /// It exists so tests and callers that build layouts in code can make a
-    /// set without going through JSON Lines. [`LayoutSet::load_from_file`] is the
-    /// way a user's file becomes a set, and it rejects a `switch_to` that
-    /// names a layout the file does not define; a set built by this function
-    /// has no such check, so a switch to a name it lacks is inert.
+    /// set of their own. A set built by this function has no check on its
+    /// switches, so a switch to a name it lacks is inert.
     pub fn from_named(layouts: Vec<NamedLayout>) -> Self {
         Self { layouts }
     }
@@ -158,9 +104,8 @@ impl LayoutSet {
 
     /// The first declared layout.
     ///
-    /// It is what tuke shows when it starts, so a layout file needs no entry
-    /// naming an "initial" layout: the first one it declares is the one the
-    /// user sees.
+    /// It is what tuke shows when it starts: the first one the set declares
+    /// is the one the user sees.
     pub fn first(&self) -> &Layout {
         &self.layouts[0].layout
     }
@@ -176,18 +121,20 @@ impl LayoutSet {
 
 impl Default for LayoutSet {
     fn default() -> Self {
-        Self::from_jsonl("default.jsonl", include_str!("../layouts/default.jsonl")).expect("bug")
-    }
-}
-
-impl Layout {
-    /// Loads a single layout from a JSON Lines file.
-    ///
-    /// This is the first layout of the file's [`LayoutSet`]: a file defining
-    /// several layouts loads as its first one, the one it shows at startup.
-    /// Prefer [`LayoutSet::load_from_file`] when the layouts switch.
-    pub fn load_from_file<P: AsRef<Path>>(path: P) -> crate::Result<Self> {
-        Ok(LayoutSet::load_from_file(path)?.into_first())
+        Self::from_named(vec![
+            NamedLayout {
+                name: "MAIN".to_string(),
+                layout: main_layout(),
+            },
+            NamedLayout {
+                name: "SUB".to_string(),
+                layout: sub_layout(),
+            },
+            NamedLayout {
+                name: "MIN".to_string(),
+                layout: min_layout(),
+            },
+        ])
     }
 }
 
@@ -208,146 +155,22 @@ impl LayoutSet {
     }
 }
 
-/// The text of the `line`-numbered line of `text`, for an error report.
+/// Where every shipped board floats: six columns in from the left edge and ten
+/// rows up from the bottom, so one hand reaches it in the middle-left of the
+/// screen. A `keyboard_pos` belongs to the layout it is written in, so each
+/// board names the same corner and switching boards does not move the
+/// keyboard out from under the hand.
+const SHIPPED_KEYBOARD_POS: KeyboardPos = KeyboardPos { col: 6, rows: 10 };
+
+/// The default key size: six columns wide and three rows tall, the size of a
+/// letter key.
+const LETTER_SIZE: tuinix::Size = tuinix::Size { rows: 3, cols: 6 };
+
+/// Builds one [`Layout`], holding the cursor and the board settings.
 ///
-/// A `None` `line` reports the whole file: the error is not tied to one line
-/// (a `switch_to` target is only known once the file has been read to its end).
-fn line_text(text: &str, line: Option<std::num::NonZeroUsize>) -> &str {
-    match line {
-        Some(line) => text.lines().nth(line.get() - 1).unwrap_or(text),
-        None => text,
-    }
-}
-
-/// Builds a [`LayoutSet`] from the entries of one layout file.
-///
-/// The entries are positional: each key is placed where the cursor sits and
-/// moves the cursor past itself. The cursor lives in the [`LayoutBuilder`]
-/// being filled rather than here, so a `{"layout": NAME}` entry ends the
-/// current layout and starts the next one with a fresh cursor at the origin.
-///
-/// A `{"layout": NAME}` entry resets every board setting, not just the cursor:
-/// a `keyboard_pos`, `default_size`, `default_padding` or `base_position`
-/// belongs to the layout it is written in and does not carry over to the next
-/// one. A layout that wants one says so in its own entries.
-#[derive(Debug, Default)]
-pub(crate) struct LayoutSetBuilder<'text, 'raw> {
-    layouts: Vec<NamedLayout>,
-    names: Vec<String>,
-    current_name: Option<String>,
-    current: LayoutBuilder,
-    /// Every `switch_to` seen, paired with the value that named it.
-    ///
-    /// The target's existence cannot be checked while the entries are read:
-    /// a switch can name a layout that is declared later in the same file, so
-    /// the names are all known only once the file has been read to its end.
-    /// The references are collected here and checked by
-    /// [`LayoutSet::check_switches`] afterwards. The value is kept so an
-    /// unknown target can be reported at the name that spelled it.
-    switches: Vec<(String, nojson::RawJsonValue<'text, 'raw>)>,
-}
-
-impl<'text, 'raw> LayoutSetBuilder<'text, 'raw> {
-    /// Applies one layout entry, either starting a new layout or adding to the
-    /// current one.
-    fn accept(
-        &mut self,
-        entry: nojson::RawJsonValue<'text, 'raw>,
-    ) -> Result<(), nojson::JsonParseError> {
-        let Some(name_value) = entry.to_member("layout")?.optional() else {
-            self.record_switch(entry)?;
-            return self.current.accept(entry);
-        };
-
-        let name = name_value.to_unquoted_string_str()?.to_string();
-        if self.names.contains(&name) {
-            return Err(name_value.invalid("duplicate layout name"));
-        }
-        self.names.push(name.clone());
-
-        // The layout before the first `{"layout": …}` is the unnamed one, and
-        // it is called `default`. When the file opens with a `{"layout": …}`
-        // entry there is no such layout: the cursor has not moved and no key
-        // has been placed, so the placeholder is dropped rather than pushing
-        // an empty `default` in front of the named layouts.
-        let previous_name = self.current_name.replace(name);
-        let previous = std::mem::take(&mut self.current);
-        // A `keyboard_pos` belongs to the layout it is written in, so the new
-        // layout starts from the default corner rather than the one the
-        // previous layout ended on. A layout that wants its own position says
-        // so in its own entries. The cursor and the other settings reset the
-        // same way, because they too describe a board rather than a file.
-        if previous_name.is_some() || !previous.is_empty() {
-            self.layouts.push(NamedLayout {
-                name: previous_name.unwrap_or_else(|| "default".to_string()),
-                layout: previous.finish(),
-            });
-        }
-        Ok(())
-    }
-
-    /// Records the target of a `switch_to` entry, if `entry` has one.
-    ///
-    /// A `switch_to` key names its target under the same `key` member a send
-    /// key takes its code from, so only entries whose `key` is an object can
-    /// carry one. The value is kept along with the name so a missing target
-    /// can be reported where the name was written.
-    fn record_switch(
-        &mut self,
-        entry: nojson::RawJsonValue<'text, 'raw>,
-    ) -> Result<(), nojson::JsonParseError> {
-        let Some(key_value) = entry.to_member("key")?.optional() else {
-            return Ok(());
-        };
-        if !key_value.kind().is_object() {
-            return Ok(());
-        }
-        let Some(target) = key_value.to_member("switch_to")?.optional() else {
-            return Ok(());
-        };
-        self.switches
-            .push((target.to_unquoted_string_str()?.to_string(), target));
-        Ok(())
-    }
-
-    /// Checks that every `switch_to` names a layout the file defines.
-    ///
-    /// It runs once the whole file has been read, so a switch may name a
-    /// layout declared after it. A name the file never declares is an error
-    /// reported at the `switch_to` value: a layout that silently does nothing
-    /// when pressed is a typo the user cannot see.
-    fn check_switches(&self) -> Result<(), nojson::JsonParseError> {
-        let mut names: Vec<&str> = self.layouts.iter().map(|l| l.name.as_str()).collect();
-        // The layout still being built is not in `layouts` yet, so its name
-        // (or the `default` a file with no `{"layout": …}` entry takes) is
-        // added by hand, matching what `finish` will push.
-        if let Some(name) = &self.current_name {
-            names.push(name);
-        } else {
-            names.push("default");
-        }
-
-        for (target, value) in &self.switches {
-            if !names.contains(&target.as_str()) {
-                return Err(value.invalid(format!("unknown layout '{target}'")));
-            }
-        }
-        Ok(())
-    }
-
-    /// Finishes the set with the layout still being built.
-    fn finish(mut self) -> LayoutSet {
-        self.layouts.push(NamedLayout {
-            name: self.current_name.unwrap_or_else(|| "default".to_string()),
-            layout: self.current.finish(),
-        });
-        LayoutSet {
-            layouts: self.layouts,
-        }
-    }
-}
-
-/// Builds one [`Layout`] from its entries, holding the parsing cursor.
+/// The builder is positional: a key is placed where the cursor sits and moves
+/// the cursor past itself. The cursor lives here rather than in [`Layout`], so
+/// a layout is described by the order its keys are written in.
 #[derive(Debug)]
 struct LayoutBuilder {
     keys: Vec<Key>,
@@ -374,86 +197,87 @@ impl Default for LayoutBuilder {
 }
 
 impl LayoutBuilder {
-    /// Handles the entries that move the cursor, returning whether `entry` was
-    /// one of them.
-    fn accept_cursor(
-        &mut self,
-        entry: nojson::RawJsonValue<'_, '_>,
-    ) -> Result<bool, nojson::JsonParseError> {
-        if let Some(blank_count) = entry.to_member("blank")?.optional() {
-            let count: std::num::NonZeroUsize = blank_count.try_into()?;
-            self.position.col += count.get();
-            return Ok(true);
-        }
-        if let Some(newline_count) = entry.to_member("newline")?.optional() {
-            let count: std::num::NonZeroUsize = newline_count.try_into()?;
-            self.position.col = self.base_col;
-            self.position.row += self.next_newline_rows - 1 + count.get();
-            self.next_newline_rows = 1;
-            return Ok(true);
-        }
-        if let Some(position_value) = entry.to_member("base_position")?.optional() {
-            self.position.row = position_value.to_member("row")?.required()?.try_into()?;
-            self.position.col = position_value.to_member("column")?.required()?.try_into()?;
-            self.base_col = self.position.col;
-            self.next_newline_rows = 1;
-            return Ok(true);
-        }
-        if let Some(default_size_value) = entry.to_member("default_size")?.optional() {
-            self.default_size = parse_size(default_size_value)?;
-            return Ok(true);
-        }
-        if let Some(default_padding_value) = entry.to_member("default_padding")?.optional() {
-            self.default_padding = default_padding_value.try_into()?;
-            return Ok(true);
-        }
-        if let Some(keyboard_pos_value) = entry.to_member("keyboard_pos")?.optional() {
-            let col = keyboard_pos_value
-                .to_member("col")?
-                .required()?
-                .try_into()?;
-            let rows = keyboard_pos_value
-                .to_member("rows")?
-                .required()?
-                .try_into()?;
-            self.keyboard_pos = KeyboardPos { col, rows };
-            return Ok(true);
-        }
-        Ok(false)
-    }
-
-    /// Applies one entry: a cursor movement, or a key placed at the cursor.
-    fn accept(
-        &mut self,
-        entry: nojson::RawJsonValue<'_, '_>,
-    ) -> Result<(), nojson::JsonParseError> {
-        if self.accept_cursor(entry)? {
-            return Ok(());
-        }
-
-        let key = Key::parse(
-            entry,
-            self.position,
+    /// Places a send key at the cursor with the default size and padding.
+    fn key(&mut self, code: KeyCode) -> &mut Self {
+        self.sized_key(
+            KeyAction::Send {
+                code,
+                shift_code: code.default_shift_code(),
+            },
             self.default_size,
-            self.default_padding,
-        )?;
-        let padding = key.padding;
-
-        self.position = region_top_right(key.region);
-        self.position.col += padding;
-        self.next_newline_rows = self.next_newline_rows.max(key.region.size.rows);
-
-        self.keys.push(key);
-        Ok(())
+        )
     }
 
-    /// Whether no entry has placed a key yet.
+    /// Places a send key of `size` at the cursor.
+    fn sized_key(&mut self, action: KeyAction, size: tuinix::Size) -> &mut Self {
+        let padding = self.default_padding;
+        self.place(action, size, padding)
+    }
+
+    /// Widens the gap after the key just placed to `cols` columns.
     ///
-    /// A `{"layout": …}` entry that opens a file ends the placeholder layout
-    /// before it, and an empty one is dropped: a layout with nothing in it is
-    /// not something the user asked for.
-    fn is_empty(&self) -> bool {
-        self.keys.is_empty()
+    /// A key's padding is the gap the cursor moves past after placing it, so
+    /// this reaches back to the key that was just placed and moves the cursor
+    /// by the extra columns: the next key sits `cols` columns past this key's
+    /// right edge rather than the default.
+    fn padding(&mut self, cols: usize) -> &mut Self {
+        if let Some(last) = self.keys.last_mut() {
+            let extra = cols.saturating_sub(last.padding);
+            last.padding = cols;
+            self.position.col += extra;
+        }
+        self
+    }
+
+    /// Moves the cursor `cols` columns right.
+    fn blank(&mut self, cols: usize) -> &mut Self {
+        self.position.col += cols;
+        self
+    }
+
+    /// Ends the current row and starts the next one below the tallest key it
+    /// placed.
+    fn newline(&mut self) -> &mut Self {
+        self.position.col = self.base_col;
+        self.position.row += self.next_newline_rows;
+        self.next_newline_rows = 1;
+        self
+    }
+
+    /// Sets the size every later key takes when it names none.
+    fn default_size(&mut self, size: tuinix::Size) -> &mut Self {
+        self.default_size = size;
+        self
+    }
+
+    /// Sets the column gap every later key takes when it names none.
+    fn default_padding(&mut self, cols: usize) -> &mut Self {
+        self.default_padding = cols;
+        self
+    }
+
+    /// Sets where the keyboard floats.
+    fn keyboard_pos(&mut self, pos: KeyboardPos) -> &mut Self {
+        self.keyboard_pos = pos;
+        self
+    }
+
+    /// Places a key at the cursor with `size` and `padding`, and moves the
+    /// cursor past it.
+    fn place(&mut self, action: KeyAction, size: tuinix::Size, padding: usize) -> &mut Self {
+        let region = tuinix::Region {
+            position: self.position,
+            size,
+        };
+        self.position = region_top_right(region);
+        self.position.col += padding;
+        self.next_newline_rows = self.next_newline_rows.max(region.size.rows);
+        self.keys.push(Key {
+            action,
+            region,
+            padding,
+        });
+        self
     }
 
     /// Finishes the layout being built.
@@ -463,6 +287,250 @@ impl LayoutBuilder {
             keyboard_pos: self.keyboard_pos,
         }
     }
+}
+
+/// A key that switches to `name`, sized to its own label.
+fn switch_layout(to: &str) -> KeyAction {
+    KeyAction::Switch {
+        to: to.to_string(),
+    }
+}
+
+/// `MAIN`: the everyday board.
+///
+/// A one-handed QWERTY keyboard for the left hand. The whole board stays left
+/// of the screen's midpoint, so one hand can reach it without the other.
+///
+/// `MAIN` runs top to bottom: a symbol row, a row for the right-hand letters,
+/// the three left-hand letter rows, and the thumb row. Splitting the letters
+/// this way keeps every key within a thumb's reach of the left edge: the right
+/// hand's letters would otherwise end the rows far off to the right. `SUB`
+/// gathers everything else onto its own board, so `MAIN` stays small enough to
+/// reach with one hand.
+fn main_layout() -> Layout {
+    let mut b = LayoutBuilder::default();
+    b.keyboard_pos(SHIPPED_KEYBOARD_POS)
+        .default_size(LETTER_SIZE)
+        // The board spends no column on gaps: a letter has a column of its own
+        // around it (`i` sits in the middle of its key), so a gap between two
+        // keys is a column no key can use. The keys that stand out by being
+        // wider than the rest -- the modifiers, the thumbs, the switches --
+        // keep the single column that separates them from what follows, which
+        // is why they set `padding` themselves.
+        .default_padding(0);
+
+    // Top row: Tab leads it, flush with the left edge so it lines up under the
+    // hand already resting there, and the symbols that stay on the everyday
+    // board follow it. The comma stays right beside the hyphen, where a thumb
+    // reaches for either without leaving the row.
+    b.sized_key(
+        KeyAction::Send {
+            code: KeyCode::Tab,
+            shift_code: KeyCode::BackTab,
+        },
+        tuinix::Size { rows: 3, cols: 9 },
+    )
+    .padding(1);
+    for c in ['"', '.', '/', '?', '-', ','] {
+        b.key(KeyCode::Char(c));
+    }
+    b.newline();
+
+    // Right-hand row: the letters of the right hand, gathered onto one row so
+    // a thumb reaches them without leaving the left half of the board. They
+    // keep their top-to-bottom order in the row's left-to-right one, so the
+    // hand that knows where `i` sits finds it at the row's left edge.
+    //
+    // `m` leaves four columns after itself where the row would otherwise put
+    // one, so `S-` stands clear of the letter beside it: a thumb reaching for
+    // the shift key crosses blank it cannot roll across, and `m` stays where
+    // the row puts it rather than moving to make room.
+    for c in ['i', 'o', 'p', 'k', 'l'] {
+        b.key(KeyCode::Char(c));
+    }
+    b.key(KeyCode::Char('m')).padding(4);
+    // Shift closes the row, in the column right of `m`. It is the size every
+    // key on this board gets by default, so it is the size of the letters
+    // beside it. A tap arms it for the next key and a second tap holds it for
+    // every key, and while it is armed the board draws the shifted forms, so
+    // the keyboard says what the next key types.
+    b.key(KeyCode::Shift).padding(1).newline();
+
+    // Upper letter row: the letters start at the left edge.
+    for c in ['q', 'w', 'e', 'r', 't', 'y', 'u'] {
+        b.key(KeyCode::Char(c));
+    }
+    b.newline();
+
+    // Home row: the letters start at the left edge.
+    for c in ['a', 's', 'd', 'f', 'g', 'h', 'j'] {
+        b.key(KeyCode::Char(c));
+    }
+    b.newline();
+
+    // Lower row: Ctrl to the left of z, and the letters run to the right, as
+    // they do on the rows above.
+    b.sized_key(
+        KeyAction::Send {
+            code: KeyCode::Ctrl,
+            shift_code: KeyCode::Ctrl,
+        },
+        tuinix::Size { rows: 3, cols: 9 },
+    )
+    .padding(1);
+    for c in ['z', 'x', 'c', 'v', 'b', 'n'] {
+        b.key(KeyCode::Char(c));
+    }
+    b.newline();
+
+    // Thumb row, directly under the letters: Backspace to the left of Space
+    // and Enter to the right, all three flush with the rows above them.
+    // Backspace sits a few columns in from the left edge, where the thumb
+    // rests, rather than under the letter rows that start flush against it.
+    b.blank(4);
+    b.sized_key(
+        KeyAction::Send {
+            code: KeyCode::Backspace,
+            shift_code: KeyCode::Backspace,
+        },
+        tuinix::Size { rows: 3, cols: 9 },
+    )
+    .padding(1);
+    b.sized_key(
+        KeyAction::Send {
+            code: KeyCode::Char(' '),
+            shift_code: KeyCode::Char(' '),
+        },
+        tuinix::Size { rows: 3, cols: 19 },
+    )
+    .padding(1);
+    b.sized_key(
+        KeyAction::Send {
+            code: KeyCode::Enter,
+            shift_code: KeyCode::Enter,
+        },
+        tuinix::Size { rows: 3, cols: 9 },
+    );
+    b.newline();
+
+    // The last row: the way to `SUB` for the keys this board gave up, the way
+    // out to `MIN`, and the shortcut keys at the right edge. The switches sit
+    // on their own row so neither is hit while reaching for a letter, and each
+    // is only as wide as its own label, so they stay small corner keys rather
+    // than another full-width row.
+    //
+    // The row keeps its single columns: the shortcuts are right-aligned by
+    // counting the gap with a `blank`, and that count is a distance in the row
+    // as drawn, so a `padding` of zero would shift it by a column for every
+    // key before it.
+    b.sized_key(switch_layout("SUB"), tuinix::Size { rows: 3, cols: 7 })
+        .padding(1);
+    b.sized_key(switch_layout("MIN"), tuinix::Size { rows: 3, cols: 7 })
+        .padding(1);
+
+    // Shortcut keys, sharing the row and right-aligned on it: the two commands
+    // reached for often enough that spelling them out is a nuisance. They type
+    // their text and nothing more, so the Enter that runs it is still the
+    // user's to press -- a key that ran a command outright could not be taken
+    // back when a thumb lands on it by accident. Their own text is too long to
+    // draw (`attini approve` spans eleven columns), so each shows its label.
+    // The gap is counted in drawn columns, so it loses the column `MIN` now
+    // says to leave after itself.
+    b.blank(11);
+    b.sized_key(
+        KeyAction::Shortcut {
+            label: "tell".to_string(),
+            text: "attini tell ".to_string(),
+        },
+        tuinix::Size { rows: 3, cols: 9 },
+    )
+    .padding(1);
+    b.sized_key(
+        KeyAction::Shortcut {
+            label: "approve".to_string(),
+            text: "attini approve".to_string(),
+        },
+        tuinix::Size { rows: 3, cols: 9 },
+    );
+    b.newline();
+
+    b.finish()
+}
+
+/// `SUB`: everything `MAIN` gave up to stay compact, plus the symbols a shell
+/// reaches for less often.
+///
+/// It runs top to bottom in the order a hand looks for them: Esc and the
+/// digits, then the symbols gathered over their own rows.
+fn sub_layout() -> Layout {
+    let mut b = LayoutBuilder::default();
+    b.keyboard_pos(SHIPPED_KEYBOARD_POS)
+        .default_size(LETTER_SIZE)
+        .default_padding(0);
+
+    // Digits: Esc leads the top row, and the ten digits split five and five,
+    // so the board stays as narrow as `MAIN`. Esc is the one key wide enough
+    // to tell apart from the rest without a gap, so it keeps the single
+    // column.
+    b.sized_key(
+        KeyAction::Send {
+            code: KeyCode::Escape,
+            shift_code: KeyCode::Escape,
+        },
+        tuinix::Size { rows: 3, cols: 9 },
+    )
+    .padding(1);
+    for c in ['1', '2', '3', '4', '5'] {
+        b.key(KeyCode::Char(c));
+    }
+    b.newline();
+
+    // The blank carries the first row's Esc and digits into the second, lining
+    // the second row's digits up under the first row's: Esc and its padding
+    // take ten columns, the width of the blank that stands in their place.
+    b.blank(10);
+    for c in ['6', '7', '8', '9', '0'] {
+        b.key(KeyCode::Char(c));
+    }
+    b.newline();
+
+    // Symbol rows: the rest of the punctuation, gathered here so `MAIN` does
+    // not carry it.
+    for c in ['(', ')', '_', '~', '[', ']', '{', '}', '@'] {
+        b.key(KeyCode::Char(c));
+    }
+    b.newline();
+    for c in ['<', '>', '+', '=', ':', ';', '*', '&', '^'] {
+        b.key(KeyCode::Char(c));
+    }
+    b.newline();
+    for c in ['#', '!', '|', '%', '$', '`', '\'', '\\'] {
+        b.key(KeyCode::Char(c));
+    }
+    b.newline();
+
+    // The way back: `MAIN` is where the hand lives, so it comes first, and
+    // `MIN` is reachable from here too rather than only from `MAIN`. Both are
+    // wider than the keys above them, so they keep the single column that
+    // tells them apart.
+    b.sized_key(switch_layout("MAIN"), tuinix::Size { rows: 3, cols: 7 })
+        .padding(1);
+    b.sized_key(switch_layout("MIN"), tuinix::Size { rows: 3, cols: 7 });
+
+    b.finish()
+}
+
+/// `MIN`: the minimized board.
+///
+/// One key that puts `MAIN` back. A press on a switch key swaps the whole
+/// keyboard for its target, so this is the only thing `MIN` needs to carry,
+/// and the only thing it can carry. Like the key that got here, it is just
+/// wide enough for its own label (`MAIN`).
+fn min_layout() -> Layout {
+    let mut b = LayoutBuilder::default();
+    b.keyboard_pos(SHIPPED_KEYBOARD_POS);
+    b.sized_key(switch_layout("MAIN"), tuinix::Size { rows: 3, cols: 7 });
+    b.finish()
 }
 
 /// One soft key: what pressing it does, and where it sits in the layout.
@@ -475,25 +543,17 @@ pub struct Key {
     /// How many columns to leave before the next key on the row.
     ///
     /// A key is placed against the previous one plus this many columns, so a
-    /// layout that writes `{"padding": 0}` puts the next key flush against
-    /// this one and a wider value spreads the row out. It is separate from
-    /// [`region`](Self::region) because the gap is not part of the key: a soft
-    /// key is drawn inside its own rectangle, and the columns after it are
-    /// only a hole in the row.
-    ///
-    /// The default comes from the layout's `default_padding`, so a compact
-    /// board only has to say so once.
+    /// layout that wants them flush sets a `padding` of 0, and a wider value
+    /// spreads the row out. It is separate from [`region`](Self::region)
+    /// because the gap is not part of the key: a soft key is drawn inside its
+    /// own rectangle, and the columns after it are only a hole in the row.
     pub padding: usize,
 }
 
 /// What pressing a soft key does.
 ///
 /// A key types something (the common case), changes which layout the keyboard
-/// shows, or types a whole string the user configured. All three are declared
-/// under the same `key` member, so a layout spells them the same way and only
-/// the key's value tells them apart: a string is a code to send, a
-/// `{"switch_to": NAME}` object is a switch, and a `{"shortcut": …}` object is
-/// a configured string.
+/// shows, or types a whole string the user configured.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum KeyAction {
     /// Send a key to the child when this key is pressed.
@@ -505,7 +565,7 @@ pub enum KeyAction {
     },
     /// Show another layout in the same set when this key is pressed.
     Switch {
-        /// The name of the layout to show, as declared by `{"layout": NAME}`.
+        /// The name of the layout to show, as declared in the set.
         to: String,
     },
     /// Type a configured string into the child when this key is pressed.
@@ -545,79 +605,10 @@ impl KeyAction {
     }
 }
 
-impl Key {
-    fn parse(
-        value: nojson::RawJsonValue<'_, '_>,
-        position: tuinix::Position,
-        default_size: tuinix::Size,
-        default_padding: usize,
-    ) -> Result<Self, nojson::JsonParseError> {
-        let key_value = value.to_member("key")?.required()?;
-        let action = if key_value.kind().is_object() {
-            if let Some(shortcut) = key_value.to_member("shortcut")?.optional() {
-                // A shortcut types a string, which has no shifted form to
-                // choose between, so a `shift` beside it names something that
-                // cannot happen. Reporting it rather than ignoring it keeps a
-                // layout from claiming a behaviour it does not have.
-                if let Some(shift) = value.to_member("shift")?.optional() {
-                    return Err(shift.invalid("a shortcut key cannot have a shift code"));
-                }
-                let label = shortcut
-                    .to_member("label")?
-                    .required()?
-                    .to_unquoted_string_str()?
-                    .to_string();
-                let text = shortcut
-                    .to_member("text")?
-                    .required()?
-                    .to_unquoted_string_str()?
-                    .to_string();
-                KeyAction::Shortcut { label, text }
-            } else {
-                let to = key_value
-                    .to_member("switch_to")?
-                    .required()?
-                    .to_unquoted_string_str()?
-                    .to_string();
-                KeyAction::Switch { to }
-            }
-        } else {
-            let code: KeyCode = key_value.try_into()?;
-            let shift_code = if let Some(shift) = value.to_member("shift")?.optional() {
-                shift.try_into()?
-            } else {
-                code.default_shift_code()
-            };
-            KeyAction::Send { code, shift_code }
-        };
-
-        let size = value
-            .to_member("size")?
-            .map(parse_size)?
-            .unwrap_or(default_size);
-
-        // Zero is the point of the member, so it is read as a plain count
-        // rather than a `NonZeroUsize`.
-        let padding = if let Some(padding_value) = value.to_member("padding")?.optional() {
-            padding_value.try_into()?
-        } else {
-            default_padding
-        };
-
-        let region = tuinix::Region { position, size };
-
-        Ok(Self {
-            action,
-            region,
-            padding,
-        })
-    }
-}
-
 /// A layout key code, in tmux-compatible notation.
 ///
-/// The textual form ([`Display`](std::fmt::Display)) is what a layout
-/// declares: `BSpace`, `BTab`, `C-`, `M-`, `S-`, the arrow names, or a single
+/// The textual form ([`Display`](std::fmt::Display)) is what a key draws and
+/// names: `BSpace`, `BTab`, `C-`, `M-`, `S-`, the arrow names, or a single
 /// printable character.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum KeyCode {
@@ -671,8 +662,8 @@ impl KeyCode {
         matches!(self, Self::Char(_))
     }
 
-    /// The code sent for this key when Shift is active and the layout names
-    /// no explicit `shift` code.
+    /// The code sent for this key when Shift is active and the key carries no
+    /// shift code of its own.
     pub fn default_shift_code(self) -> Self {
         match self {
             Self::Char(c) => Self::Char(c.to_ascii_uppercase()),
@@ -726,57 +717,6 @@ impl std::fmt::Display for KeyCode {
             Self::BackTab => write!(f, "BTab"),
         }
     }
-}
-
-impl<'text, 'raw> TryFrom<nojson::RawJsonValue<'text, 'raw>> for KeyCode {
-    type Error = nojson::JsonParseError;
-
-    fn try_from(value: nojson::RawJsonValue<'text, 'raw>) -> Result<Self, Self::Error> {
-        match value.to_unquoted_string_str()?.as_ref() {
-            "S-" => Ok(Self::Shift),
-            "C-" => Ok(Self::Ctrl),
-            "M-" => Ok(Self::Alt),
-            "Up" => Ok(Self::Up),
-            "Down" => Ok(Self::Down),
-            "Left" => Ok(Self::Left),
-            "Right" => Ok(Self::Right),
-            "Enter" => Ok(Self::Enter),
-            "BSpace" => Ok(Self::Backspace),
-            "Delete" => Ok(Self::Delete),
-            "Esc" => Ok(Self::Escape),
-            "Tab" => Ok(Self::Tab),
-            "BTab" => Ok(Self::BackTab),
-            s => {
-                if let Some(c) = s.chars().next()
-                    && s.len() == 1
-                    && matches!(c, 'a'..='z' | '0'..='9' | '!'..='~' | ' ')
-                {
-                    Ok(Self::Char(c))
-                } else {
-                    Err(value.invalid("unknown key code"))
-                }
-            }
-        }
-    }
-}
-
-fn parse_size(value: nojson::RawJsonValue<'_, '_>) -> Result<tuinix::Size, nojson::JsonParseError> {
-    let width_value = value.to_member("width")?.required()?;
-    let width = width_value.try_into()?;
-    if width < 3 {
-        return Err(width_value.invalid("width must be at least 3"));
-    }
-
-    let height_value = value.to_member("height")?.required()?;
-    let height = height_value.try_into()?;
-    if height < 3 {
-        return Err(height_value.invalid("height must be at least 3"));
-    }
-
-    Ok(tuinix::Size {
-        rows: height,
-        cols: width,
-    })
 }
 
 /// How a soft key is currently held, which drives its highlight.

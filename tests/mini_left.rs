@@ -13,26 +13,18 @@ fn layout_cols(layout: &tuke::Layout) -> usize {
         .unwrap_or_default()
 }
 
-/// Loads a layout that ships with tuke, by file name under `layouts/`.
-fn shipped_layout(name: &str) -> tuke::Layout {
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("layouts")
-        .join(name);
-    tuke::Layout::load_from_file(&path)
-        .unwrap_or_else(|e| panic!("failed to load {}: {e}", path.display()))
+/// The board tuke ships as its default: the first layout of the built-in set.
+fn shipped_layout() -> tuke::Layout {
+    tuke::Layout::default()
 }
 
-/// Loads a shipped layout file as a set of named layouts.
+/// The shipped set of named layouts.
 ///
 /// The one-handed board is split over several layouts (`MAIN`, `SUB`, `MIN`),
-/// so a test that asks what the file carries as a whole has to look at all of
-/// them rather than only the first one the file declares.
-fn shipped_layout_set(name: &str) -> tuke::LayoutSet {
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("layouts")
-        .join(name);
-    tuke::LayoutSet::load_from_file(&path)
-        .unwrap_or_else(|e| panic!("failed to load {}: {e}", path.display()))
+/// so a test that asks what the set carries as a whole has to look at all of
+/// them rather than only the first one it declares.
+fn shipped_layout_set() -> tuke::LayoutSet {
+    tuke::LayoutSet::default()
 }
 
 /// Whether any of the set's layouts carries the code.
@@ -68,7 +60,7 @@ fn describe(key: &tuke::Key) -> String {
 
 #[test]
 fn mini_left_letter_rows_start_at_the_left_edge() {
-    let layout = shipped_layout("default.jsonl");
+    let layout = shipped_layout();
 
     // The letter rows sit flush against the left edge, so a left hand resting
     // on the board reaches every key without reaching right. The thumb row is
@@ -104,7 +96,7 @@ fn mini_left_letter_rows_start_at_the_left_edge() {
 
 #[test]
 fn mini_left_fits_a_narrow_screen() {
-    let layout = shipped_layout("default.jsonl");
+    let layout = shipped_layout();
 
     // The point of a one-handed board is that it stays out of the other hand's
     // way, so it must not reach the middle of an 80-column terminal.
@@ -117,7 +109,7 @@ fn mini_left_fits_a_narrow_screen() {
 
 #[test]
 fn mini_left_gathers_the_right_hand_letters_onto_one_row() {
-    let layout = shipped_layout("default.jsonl");
+    let layout = shipped_layout();
 
     // The right hand's letters end the QWERTY rows far off to the right, where
     // a left hand cannot reach them without leaving the board's compact
@@ -175,7 +167,7 @@ fn mini_left_gathers_the_right_hand_letters_onto_one_row() {
 
 #[test]
 fn mini_left_keeps_its_boards_within_the_one_handed_budget() {
-    let set = shipped_layout_set("default.jsonl");
+    let set = shipped_layout_set();
 
     // Every board the file declares has to stay reachable by one hand: the
     // point of the split is to keep each board narrow, so one that grew back
@@ -198,7 +190,7 @@ fn mini_left_carries_the_keys_a_shell_needs() {
     // letters and the keys a hand wants constantly, and `SUB` takes the rest.
     // What matters is that the file as a whole still carries what a shell
     // needs, so this looks at every layout rather than only `MAIN`.
-    let set = shipped_layout_set("default.jsonl");
+    let set = shipped_layout_set();
 
     for c in 'a'..='z' {
         assert!(any_has(&set, tuke::KeyCode::Char(c)), "missing letter {c}");
@@ -227,7 +219,7 @@ fn mini_left_main_keeps_the_everyday_keys() {
     // must carry the letters and the keys pressed constantly, and leave the
     // rest to `SUB`. Moving the letters away would make the everyday board
     // useless even though the file as a whole still carried them.
-    let set = shipped_layout_set("default.jsonl");
+    let set = shipped_layout_set();
     let main = set.get("MAIN").expect("MAIN layout");
     let has = |code: tuke::KeyCode| main.keys.iter().any(|k| send_code(k) == Some(code));
 
@@ -261,7 +253,7 @@ fn mini_left_main_keeps_the_everyday_keys() {
 
 #[test]
 fn mini_left_has_no_overlapping_keys() {
-    let layout = shipped_layout("default.jsonl");
+    let layout = shipped_layout();
 
     for (i, a) in layout.keys.iter().enumerate() {
         for b in &layout.keys[i + 1..] {
@@ -283,7 +275,7 @@ fn mini_left_has_no_overlapping_keys() {
 
 #[test]
 fn mini_left_carries_the_configured_shortcuts() {
-    let layout = shipped_layout("default.jsonl");
+    let layout = shipped_layout();
 
     // The two commands reached for often enough that spelling them out is a
     // nuisance. They ship with the board, so a rename here is a change to the
@@ -308,7 +300,7 @@ fn mini_left_carries_the_configured_shortcuts() {
 
 #[test]
 fn mini_left_puts_the_shortcuts_on_the_bottom_row_at_the_right_edge() {
-    let layout = shipped_layout("default.jsonl");
+    let layout = shipped_layout();
 
     let shortcut_regions: Vec<tuinix::Region> = layout
         .keys
@@ -371,7 +363,7 @@ fn mini_left_puts_the_shortcuts_on_the_bottom_row_at_the_right_edge() {
 
 #[test]
 fn mini_left_labels_fit_their_keys() {
-    let layout = shipped_layout("default.jsonl");
+    let layout = shipped_layout();
 
     for key in &layout.keys {
         // A switch key is labelled with where it goes, and a shortcut key is

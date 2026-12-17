@@ -27,12 +27,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "af5b13e43c3b5f1b4f2db60f5f03c803a04f5dd0a6fd44c83b5517ca1ec42ac4"
 
 [[package]]
-name = "nojson"
-version = "0.3.15"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1d7473c448719d0214889f9ff75d4cdb6cf96582e4a9058e6eb2a52dc8d342ae"
-
-[[package]]
 name = "noprop"
 version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -64,7 +58,6 @@ version = "0.0.1"
 dependencies = [
  "libc",
  "noargs",
- "nojson",
  "noprop",
  "termnix",
  "tuinix",

@@ -4,7 +4,6 @@
 
 mod app;
 
-use std::path::PathBuf;
 use std::process::Command;
 
 fn main() -> noargs::Result<()> {
@@ -18,14 +17,6 @@ fn main() -> noargs::Result<()> {
         return Ok(());
     }
     noargs::HELP_FLAG.take_help(&mut args);
-
-    let layout_file_path: Option<PathBuf> = noargs::opt("layout-file")
-        .short('l')
-        .ty("PATH")
-        .env("TUKE_LAYOUT_FILE")
-        .doc("Path of layout JSONL file")
-        .take(&mut args)
-        .present_and_then(|a| a.value().parse())?;
 
     let command_line: Option<String> = noargs::opt("command")
         .short('c')
@@ -53,11 +44,7 @@ fn main() -> noargs::Result<()> {
         return Ok(());
     }
 
-    let layouts = layout_file_path
-        .map(tuke::LayoutSet::load_from_file)
-        .transpose()?
-        .unwrap_or_default();
-    let app = app::App::new(layouts, &mut command)?;
+    let app = app::App::new(tuke::LayoutSet::default(), &mut command)?;
     app.run()?;
     Ok(())
 }
