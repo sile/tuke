@@ -291,9 +291,7 @@ impl LayoutBuilder {
 
 /// A key that switches to `name`, sized to its own label.
 fn switch_layout(to: &str) -> KeyAction {
-    KeyAction::Switch {
-        to: to.to_string(),
-    }
+    KeyAction::Switch { to: to.to_string() }
 }
 
 /// `MAIN`: the everyday board.

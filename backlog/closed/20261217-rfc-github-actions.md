@@ -109,3 +109,11 @@ what passed, not what passed some earlier push.
   badge with the workflow names settled above.
 
 ## Outcome
+
+Accepted and implemented. `.github/workflows/ci.yml` carries the `check`,
+`test`, and `lints` jobs and is triggered by `push` and `pull_request`;
+`.github/workflows/release.yml` carries the `validate`, `publish`, and
+`github-release` jobs chained by `needs` and triggered by a `v*` tag. No
+`msrv` job: tuke ships a binary and has no `rust-version` in `Cargo.toml`, so
+there is nothing to read and nobody outside the crate to hold to it. The
+workflows do not mention `backlog/`.
