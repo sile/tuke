@@ -6,9 +6,11 @@ The keyboard can be moved during a session, not only chosen when a layout is
 built. The engine gains a way to move the keyboard (a `KeyboardPos` change on
 the running `State`, carried to the screen without touching the PTY), the
 binary gains UI for it, and the way the UI is shaped is the open question:
-a settings screen the user opens, or a drag handle that moves the keyboard
-with the pointer, or a key that nudges it. This RFC settles that the move is
-possible mid-session and that the position survives layout switches and
+a settings screen the user opens, or a key that nudges the keyboard. A drag
+handle, which moves the keyboard with the pointer, is listed and argued
+against: on Termux there is no hand-touch drag, so a handle is not a UI the
+user can operate there. This RFC settles that the move is possible
+mid-session and that the position survives layout switches and
 resizes; the UI to drive it is listed as alternatives and an open question.
 
 ## Motivation
@@ -54,24 +56,21 @@ return to the new layout's own `keyboard_pos` is open.
 
 ### The binary and the UI
 
-The binary is where the UI lives. Three shapes are on the table and none is
+The binary is where the UI lives. Two shapes are on the table and neither is
 chosen here:
 
 - **A settings screen.** A key or command opens a screen where the position is
   set, and closing it returns to the child. More to build, and a screen of its
   own for one number pair.
-- **A move handle.** A grip drawn in the keyboard's own corner rows, or a
-  drag from the keyboard's background, that follows the pointer until released.
-  It needs a place on the board that is not a key, and the drag has to be told
-  apart from a drag the child should see; the mouse rules already route drags
-  by where they started.
 - **A move key.** A soft key (or arrow keys) that nudges the position by a
   few cells per press. It is the smallest UI, but it needs keys the board does
   not have, and a key inside the keyboard that moves the keyboard is easy to
   hit by accident.
 
+A drag handle is not among them; it is argued against under Alternatives.
+
 The decision on the shape is the open question; the engine change above is the
-same for all three.
+same for both.
 
 ### What this settles and what it leaves
 
@@ -98,16 +97,23 @@ layout could carry a list of offsets the user picks between, but that is a
 list chosen before the session and not a move during it; it is the layout
 build-time version of the same thing.
 
-**A settings screen only.** It does everything a move handle does, and more,
-for a UI cost that is the largest of the three. If only one shape is built,
-this is the one to think twice about.
+**A drag handle.** A grip drawn in the keyboard's own corner rows, or a drag
+from the keyboard's background, that follows the pointer until released. It
+is the natural shape of a desktop mouse, and it is not usable where tuke is
+mostly used: Termux has no hand-touch drag, so a handle there cannot be
+operated at all. It also needs a place on the board that is not a key and a
+way to tell the drag from one the child should see. It is rejected for the
+first reason; if a pointer shape is added later, it is a later item.
+
+**A settings screen only.** It does everything a move key does, and more,
+for a UI cost that is the largest of the remaining shapes. If only one shape
+is built, this is the one to think twice about.
 
 ## Open questions
 
-- Which UI: a settings screen, a move handle, or a move key (or a combination)?
-  What would settle it is a prototype of the handle against the mouse rules:
-  whether a drag on the keyboard's background can be told from a drag the
-  child owns.
+- Which UI: a settings screen or a move key (or a combination)? What would
+  settle it is how many presses a move takes on the keyboard the board already
+  has, against the cost of building a screen for one number pair.
 - Is the moved position kept per session, or does each layout have its own
   moved position so switching layouts returns to the offset the user set for
   that board?
