@@ -59,21 +59,72 @@ Features
 Layouts
 -------
 
-A board is a set of keys placed at absolute coordinates. One board is shipped,
-split over three layouts that switch between each other:
+One board is shipped, split over three layouts that switch between each other
+with the `SUB` and `MIN` keys. `MAIN` is shown at startup:
 
-| Layout | Size | Notes |
-| --- | --- | --- |
-| `MAIN` | 48 cols | The everyday one-handed board, shown at startup |
-| `SUB` | 48 cols | The keys `MAIN` gives up to stay compact (digits, Esc, symbols) |
-| `MIN` | 7 cols | A one-key board that puts `MAIN` back |
+```
+┌───────┐ ┌────┐┌────┐┌────┐┌────┐┌────┐┌────┐
+│  Tab  │ │ "  ││ .  ││ /  ││ ?  ││ -  ││ ,  │
+└───────┘ └────┘└────┘└────┘└────┘└────┘└────┘
+┌────┐┌────┐┌────┐┌────┐┌────┐┌────┐    ┌────┐
+│ i  ││ o  ││ p  ││ k  ││ l  ││ m  │    │ S- │
+└────┘└────┘└────┘└────┘└────┘└────┘    └────┘
+┌────┐┌────┐┌────┐┌────┐┌────┐┌────┐┌────┐
+│ q  ││ w  ││ e  ││ r  ││ t  ││ y  ││ u  │
+└────┘└────┘└────┘└────┘└────┘└────┘└────┘
+┌────┐┌────┐┌────┐┌────┐┌────┐┌────┐┌────┐
+│ a  ││ s  ││ d  ││ f  ││ g  ││ h  ││ j  │
+└────┘└────┘└────┘└────┘└────┘└────┘└────┘
+┌───────┐ ┌────┐┌────┐┌────┐┌────┐┌────┐┌────┐
+│  C-   │ │ z  ││ x  ││ c  ││ v  ││ b  ││ n  │
+└───────┘ └────┘└────┘└────┘└────┘└────┘└────┘
+    ┌───────┐ ┌─────────────────┐ ┌───────┐
+    │BSpace │ │                 │ │ Enter │
+    └───────┘ └─────────────────┘ └───────┘
+┌─────┐ ┌─────┐            ┌───────┐ ┌───────┐
+│ SUB │ │ MIN │            │ tell  │ │approve│
+└─────┘ └─────┘            └───────┘ └───────┘
+```
+
+`SUB` holds the keys `MAIN` gives up to stay compact: digits, Esc, and the
+symbols.
+
+```
+┌───────┐ ┌────┐┌────┐┌────┐┌────┐┌────┐
+│  Esc  │ │ 1  ││ 2  ││ 3  ││ 4  ││ 5  │
+└───────┘ └────┘└────┘└────┘└────┘└────┘
+          ┌────┐┌────┐┌────┐┌────┐┌────┐
+          │ 6  ││ 7  ││ 8  ││ 9  ││ 0  │
+          └────┘└────┘└────┘└────┘└────┘
+┌────┐┌────┐┌────┐┌────┐┌────┐┌────┐┌────┐┌────┐┌────┐
+│ (  ││ )  ││ _  ││ ~  ││ [  ││ ]  ││ {  ││ }  ││ @  │
+└────┘└────┘└────┘└────┘└────┘└────┘└────┘└────┘└────┘
+┌────┐┌────┐┌────┐┌────┐┌────┐┌────┐┌────┐┌────┐┌────┐
+│ <  ││ >  ││ +  ││ =  ││ :  ││ ;  ││ *  ││ &  ││ ^  │
+└────┘└────┘└────┘└────┘└────┘└────┘└────┘└────┘└────┘
+┌────┐┌────┐┌────┐┌────┐┌────┐┌────┐┌────┐┌────┐
+│ #  ││ !  ││ |  ││ %  ││ $  ││ `  ││ '  ││ \  │
+└────┘└────┘└────┘└────┘└────┘└────┘└────┘└────┘
+┌─────┐ ┌─────┐
+│MAIN │ │ MIN │
+└─────┘ └─────┘
+```
+
+`MIN` is one key that puts `MAIN` back:
+
+```
+┌─────┐
+│MAIN │
+└─────┘
+```
 
 `S-` and `C-` latch: a tap arms a modifier for the next key, a second tap
 holds it until tapped again. While `S-` is armed the board draws the shifted
 letters, so the key says what the next press will type.
 
-A shortcut key types a whole string instead of sending one code, and carries
-no Enter: the user reads the line back and decides what happens next.
+The `tell` and `approve` keys are shortcuts: a press types their whole string
+instead of sending one key, and carries no Enter, so the user reads the line
+back and decides what happens next.
 
 The keyboard floats over the terminal, pinned a number of columns in from the
 left edge and rows up from the bottom, so one hand can reach it.
